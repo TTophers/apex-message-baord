@@ -9,7 +9,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const supabaseClient = window.supabaseClient;
 
   let currentView = 'inbox'; // only 'inbox' now
-  let firstRenderUnreadIds = new Set(); // track unread messages on first load
 
   // --- AUTH CHECK ---
   (async () => {
@@ -18,17 +17,6 @@ document.addEventListener("DOMContentLoaded", () => {
       window.location.href = 'loggin.html';
     }
   })();
-
-  async function markMessagesAsRead(messageIds) {
-    if (messageIds.length === 0) return;
-    const { error } = await supabaseClient
-      .from('messages')
-      .update({ read: true })
-      .in('id', messageIds);
-    if (error) {
-      console.error("Failed to mark messages as read:", error);
-    }
-  }
 
   function updateStats() {
     const container = document.getElementById("messages");
@@ -45,6 +33,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
     totalCount.textContent = messages.length;
     unreadCount.textContent = unread;
+  }
+
+  async function markAllAsRead() {
+    const { error } = await supabaseClient
+      .from("messages")
+      .update({ read: true })
+      .eq("read", false);
+  
+    if (error) {
+      console.error("Failed to mark messages as read:", error);
+    }
   }
 
   async function loadMessages() {
@@ -64,17 +63,11 @@ document.addEventListener("DOMContentLoaded", () => {
       const container = document.getElementById("messages");
       container.innerHTML = "";
 
-      const unreadIds = [];
-
       messages.forEach(msg => {
         const div = document.createElement("div");
         div.className = "message bg-white border rounded p-4 mb-4";
         div.setAttribute("data-id", msg.id);
         div.setAttribute("data-read", msg.read ? "true" : "false");
-
-        // Only show green dot if it's the first render
-        const showDot = !msg.read && !firstRenderUnreadIds.has(msg.id);
-        if (showDot) firstRenderUnreadIds.add(msg.id);
 
         div.innerHTML = `
           <div class="flex justify-between items-start">
@@ -84,7 +77,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
               <div class="flex justify-between items-center">
                 <div class="flex items-center space-x-2">
-                  ${showDot ? '<span class="w-3 h-3 rounded-full bg-green-500 inline-block unread-dot"></span>' : ''}
+                  ${!msg.read ? '<span class="w-3 h-3 rounded-full bg-green-500 inline-block unread-dot"></span>' : ''}
                   <strong>${[msg.name].filter(Boolean).join(' ')}</strong>
                 </div>
                 <span class="text-sm text-gray-500">${msg.service || ""}</span>
@@ -111,19 +104,9 @@ document.addEventListener("DOMContentLoaded", () => {
         `;
 
         container.appendChild(div);
-
-        if (!msg.read) {
-          unreadIds.push(msg.id);
-        }
       });
 
       updateStats();
-
-      // mark unread messages as read in backend
-      if (unreadIds.length > 0) {
-        await markMessagesAsRead(unreadIds);
-        updateStats();
-      }
 
     } catch (err) {
       console.error("Failed to load messages", err);
@@ -178,7 +161,9 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+
   loadMessages();
+ 
 
   // auto refresh every 20 seconds
   setInterval(async () => {
